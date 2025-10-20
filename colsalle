@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Préstamos - Colegio La Salle</title>
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
+    <style>
+        /* (Estilos sin cambios) */
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f0f2f5; color: #333; margin: 0; padding: 20px; }
+        .container { max-width: 900px; margin: 0 auto; background-color: #fff; padding: 30px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); }
+        h1, h2, h3 { color: #004a99; border-bottom: 2px solid #e0e0e0; padding-bottom: 10px; }
+        .hidden { display: none; }
+        #rolSelector { text-align: center; }
+        #rolSelector button { margin: 10px; padding: 15px 30px; font-size: 18px; font-weight: bold; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input[type="text"], input[type="datetime-local"], input[type="email"] { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        button { background-color: #004a99; color: white; padding: 12px 20px; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; transition: background-color 0.3s; }
+        button:hover { background-color: #003366; }
+        #mensajeConfirmacion { margin-top: 20px; padding: 15px; background-color: #d4edda; border: 1px solid #c3e6cb; color: #155724; border-radius: 5px; text-align: center; }
+        .docente-info { background-color: #eef2ff; padding: 10px; border-radius: 5px; margin-bottom: 20px; text-align: center; }
+        .request-list { list-style-type: none; padding: 0; }
+        .request-item { background-color: #f9f9f9; border: 1px solid #ddd; border-left: 5px solid #ffc107; padding: 15px; margin-bottom: 10px; border-radius: 5px; display: flex; justify-content: space-between; align-items: center; }
+        .request-item.aprobada { border-left-color: #28a745; background-color: #e9f7ef; }
+        .request-item.rechazada { border-left-color: #dc3545; background-color: #fdeeee; opacity: 0.7; }
+        .request-details p { margin: 0 0 5px 0; }
+        .request-details strong { color: #004a99; }
+        .request-actions button { margin-left: 10px; padding: 8px 12px; font-size: 14px; }
+        .btn-aprobar { background-color: #28a745; }
+        .btn-aprobar:hover { background-color: #218838; }
+        .btn-rechazar { background-color: #dc3545; }
+        .btn-rechazar:hover { background-color: #c82333; }
+        .estado-badge { font-weight: bold; padding: 3px 8px; border-radius: 4px; font-size: 12px; text-transform: uppercase; }
+        .estado-pendiente { background-color: #fff3cd; color: #856404; }
+        .estado-aprobada { background-color: #d4edda; color: #155724; }
+        .estado-rechazada { background-color: #f8d7da; color: #721c24; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Sistema de Gestión de Préstamos - Colegio La Salle</h1>
+        <div id="rolSelector">
+            <p>Por favor, selecciona tu rol para continuar:</p>
+            <button onclick="iniciarSesionDocente()">Soy Docente</button>
+            <button onclick="verificarClaveAdmin()">Soy Administrador</button>
+        </div>
+        <div id="vista-docente" class="hidden">
+            <div class="docente-info">
+                <p>Actuando como: <strong id="emailDocenteActual"></strong></p>
+            </div>
+            <h2>Nueva Solicitud de Préstamo</h2>
+            <form id="solicitudForm">
+                <div class="form-group"><label for="docente">Su Nombre:</label><input type="text" id="docente" name="docente" placeholder="Ej: Juan Pérez" required></div>
+                <div class="form-group"><label for="fechaHora">Fecha y Hora de Inicio:</label><input type="datetime-local" id="fechaHora" name="fechaHora" required></div>
+                <div class="form-group"><label for="destino">Destino (Salón o Laboratorio):</label><input type="text" id="destino" name="destino" placeholder="Ej: Salón 5B" required></div>
+                <button type="submit">Enviar Solicitud</button>
+            </form>
+            <div id="mensajeConfirmacion" class="hidden"></div>
+            <hr style="margin: 40px 0;">
+            <h3>Mis Solicitudes Realizadas</h3>
+            <ul id="listaSolicitudesDocente" class="request-list"></ul>
+        </div>
+        <div id="vista-admin" class="hidden">
+            <h2>Panel de Administración</h2>
+            <p>Aquí puede ver y gestionar todas las solicitudes de préstamo.</p>
+            <ul id="listaSolicitudesAdmin" class="request-list"></ul>
+        </div>
+    </div>
+
+    <script>
+        // --- ESTE ES EL "CUADERNO CENTRAL" ---
+        // Todas las interfaces leen y escriben aquí.
+        let solicitudes = [
+            { id: 1, docente: 'Ana García', email: 'ana.garcia@colegiodelasalle.edu', fechaHora: '2023-10-27T10:00', destino: 'Salón 3A', estado: 'pendiente' },
+            { id: 2, docente: 'Carlos Ruiz', email: 'carlos.ruiz@colegiodelasalle.edu', fechaHora: '2023-10-27T11:00', destino: 'Laboratorio de Química', estado: 'aprobada' }
+        ];
+        let currentUserEmail = '';
+
+        // (El resto del código JavaScript es idéntico al anterior)
+        let emailjsConfigured = false;
+        try { (function(){ emailjs.init("TU_PUBLIC_KEY"); })(); emailjsConfigured = true; } catch (error) { console.error("EmailJS no se pudo inicializar.", error); }
+        function iniciarSesionDocente() { const email = prompt("Por favor, ingrese su correo electrónico institucional:"); if (email && email.includes('@')) { currentUserEmail = email; document.getElementById('emailDocenteActual').textContent = currentUserEmail; mostrarVista('docente'); } else if (email !== null) { alert("Correo electrónico no válido. Inténtelo de nuevo."); } }
+        function mostrarVista(rol) { const selector = document.getElementById('rolSelector'); const vistaDocente = document.getElementById('vista-docente'); const vistaAdmin = document.getElementById('vista-admin'); selector.classList.add('hidden'); vistaDocente.classList.add('hidden'); vistaAdmin.classList.add('hidden'); if (rol === 'docente') { vistaDocente.classList.remove('hidden'); renderizarSolicitudesDocente(); } else if (rol === 'admin') { vistaAdmin.classList.remove('hidden'); renderizarSolicitudesAdmin(); } }
+        function verificarClaveAdmin() { const claveCorrecta = "123456789"; const claveIngresada = prompt("Por favor, ingrese la clave de administrador:"); if (claveIngresada === claveCorrecta) { mostrarVista('admin'); } else if (claveIngresada !== null) { alert("Clave incorrecta. Inténtelo de nuevo."); } }
+        document.getElementById('solicitudForm').addEventListener('submit', function(event) { event.preventDefault(); const nuevaSolicitud = { id: Date.now(), docente: document.getElementById('docente').value, email: currentUserEmail, fechaHora: document.getElementById('fechaHora').value, destino: document.getElementById('destino').value, estado: 'pendiente' }; solicitudes.push(nuevaSolicitud); const mensajeDiv = document.getElementById('mensajeConfirmacion'); mensajeDiv.textContent = '¡Solicitud enviada con éxito! El administrador la revisará pronto.'; mensajeDiv.classList.remove('hidden'); document.getElementById('solicitudForm').reset(); setTimeout(() => { mensajeDiv.classList.add('hidden'); }, 5000); renderizarSolicitudesDocente(); });
+        function renderizarSolicitudesDocente() { const lista = document.getElementById('listaSolicitudesDocente'); const solicitudesDelDocente = solicitudes.filter(s => s.email === currentUserEmail); lista.innerHTML = ''; if (solicitudesDelDocente.length === 0) { lista.innerHTML = '<li>Aún no has realizado ninguna solicitud.</li>'; return; } solicitudesDelDocente.forEach(solicitud => { const li = document.createElement('li'); li.className = `request-item ${solicitud.estado}`; const fecha = new Date(solicitud.fechaHora); const fechaFormateada = fecha.toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); li.innerHTML = `<div class="request-details"><p><strong>Fecha y Hora:</strong> ${fechaFormateada}</p><p><strong>Destino:</strong> ${solicitud.destino}</p><p><strong>Estado:</strong> <span class="estado-badge estado-${solicitud.estado}">${solicitud.estado}</span></p></div>`; lista.appendChild(li); }); }
+        function renderizarSolicitudesAdmin() { const lista = document.getElementById('listaSolicitudesAdmin'); lista.innerHTML = ''; if (solicitudes.length === 0) { lista.innerHTML = '<li>No hay solicitudes en este momento.</li>'; return; } solicitudes.forEach(solicitud => { const li = document.createElement('li'); li.className = `request-item ${solicitud.estado}`; const fecha = new Date(solicitud.fechaHora); const fechaFormateada = fecha.toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); li.innerHTML = `<div class="request-details"><p><strong>Docente:</strong> ${solicitud.docente}</p><p><strong>Correo:</strong> ${solicitud.email}</p><p><strong>Fecha y Hora:</strong> ${fechaFormateada}</p><p><strong>Destino:</strong> ${solicitud.destino}</p><p><strong>Estado:</strong> <span class="estado-badge estado-${solicitud.estado}">${solicitud.estado}</span></p></div><div class="request-actions">${solicitud.estado === 'pendiente' ? `<button class="btn-aprobar" onclick="cambiarEstado(${solicitud.id}, 'aprobada')">Aprobar</button><button class="btn-rechazar" onclick="cambiarEstado(${solicitud.id}, 'rechazada')">Rechazar</button>` : ''}</div>`; lista.appendChild(li); }); }
+        async function cambiarEstado(id, nuevoEstado) { const solicitud = solicitudes.find(s => s.id === id); if (!solicitud) return; solicitud.estado = nuevoEstado; renderizarSolicitudesAdmin(); if (emailjsConfigured) { const templateId = nuevoEstado === 'aprobada' ? 'TU_TEMPLATE_ID_APROBADA' : 'TU_TEMPLATE_ID_RECHAZADA'; const fecha = new Date(solicitud.fechaHora); const fechaFormateada = fecha.toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); const templateParams = { to_email: solicitud.email, docente: solicitud.docente, destino: solicitud.destino, fecha_hora_formateada: fechaFormateada }; try { await emailjs.send('TU_SERVICE_ID', templateId, templateParams); alert(`Estado cambiado a '${nuevoEstado}' y correo enviado a ${solicitud.docente} con éxito.`); } catch (error) { console.error('Error al enviar el correo:', error); alert(`Estado cambiado a '${nuevoEstado}', pero HUBO UN ERROR al enviar el correo.`); } } else { alert(`Estado cambiado a '${nuevoEstado}'. El correo no se envió porque EmailJS no está configurado.`); } }
+    </script>
+</body>
+</html>
